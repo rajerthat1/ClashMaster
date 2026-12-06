@@ -71,9 +71,9 @@ and the downloaded resources. A mismatch stops the process.
 ./install_offline_engine.ps1 -Apk ./build/cr-ai-offline.apk
 ```
 
-`build_offline_engine.ps1` defaults to `-TargetBuild 15.535.13` and reads the
-matching engine hash from `docs/native/<build>/build.json`. Pass
-`-TargetBuild 16.635.1` when building for that client.
+`build_offline_engine.ps1` defaults to `15.535.13`. Set `CR_TARGET_BUILD` in
+`.env` to select the same engine and content pins for checking, building and
+installation; an explicit `-TargetBuild` overrides it for the build command.
 
 The installer accepts the pinned `15.535.86` update or the content bundled in
 the APK (`content_mode: apk-base`). Base content supports every match but cannot
@@ -81,6 +81,37 @@ satisfy the ruleset manifest, so attested training and evaluation need the
 pinned update. For base content, select a location that exists there, for
 example `CR_NATIVE_LOCATION=15000002`; the default `15000199` is available only
 in `15.535.86`.
+
+### Experimental 16.635.1 deployment
+
+Before checking the original game, set `CR_TARGET_BUILD=16.635.1` in `.env`.
+Use your own ARM64 16.635.1 APK and let the unmodified game download the
+`16.635.93` content first. The installer checks this build's fingerprint,
+`assets.scdb`, content version and manifest hash together; it does not accept
+the 15.535 base-content fallback for this target.
+
+Run the same check/build/install commands above. After building, create a local
+native profile from the checked-in identity and the new build receipt:
+
+```powershell
+$profile = Get-Content native_runner/versions/native-16.635.1.json -Raw | ConvertFrom-Json
+$receipt = Get-Content build/cr-ai-offline.build.json -Raw | ConvertFrom-Json
+if ($profile.libg_sha256 -ne $receipt.libg_sha256) { throw 'Engine/profile mismatch' }
+$profile.probe_sha256 = $receipt.probe_sha256
+[IO.File]::WriteAllText("$PWD/build/native-16.635.1-local.json",
+  ($profile | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
+```
+
+Set `CR_NATIVE_BUILD_PROFILE=build/native-16.635.1-local.json` in `.env` before
+starting a manifested match. Relative paths are resolved under
+`CR_WORKSPACE_ROOT` (the repository root by default). This records the probe
+you compiled while retaining the engine and content pins; it does not bypass
+attestation. Keep the generated profile and build receipt local.
+
+The ARM64 render path uses build-pinned replay-controller offsets and the
+16.635 active lifecycle state. This remains a research port: rich/combat
+telemetry and catalog adaptation have known gaps, and completing a standard
+match does not establish checkpoint compatibility across all cards or modes.
 
 ## 3. Open the interface
 

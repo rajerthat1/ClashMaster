@@ -43,8 +43,8 @@ class Device:
         if self.shell("id -u") != "0" or self.shell("am get-current-user") != "0":
             raise ValueError("Installation requires root ADB and Android user 0 on the dedicated offline VM")
         for family, reject in (("iptables", "icmp-port-unreachable"), ("ip6tables", "icmp6-port-unreachable")):
-            self.shell(f"{family} -C OUTPUT -j CR_NATIVE_OFFLINE")
-            self.shell(f"{family} -C CR_NATIVE_OFFLINE -j REJECT --reject-with {reject}")
+            self.shell(f"{family} -w 5 -C OUTPUT -j CR_NATIVE_OFFLINE")
+            self.shell(f"{family} -w 5 -C CR_NATIVE_OFFLINE -j REJECT --reject-with {reject}")
 
     def install_apk(self, path):
         return self.run("shell", f"pm install --user 0 -r {shlex.quote(path)}", allow_failure=True)
@@ -114,6 +114,19 @@ def validate_resources(device, hashes, baseline=None):
     fingerprint = hashes.get("fingerprint.json")
     if fingerprint is None:
         raise ValueError("First open the unmodified game yourself and finish the supported resource update")
+    if release.get("runtime_assets_sha256"):
+        if (fingerprint != release["runtime_fingerprint_sha256"] or
+                hashes.get("assets.scdb") != release["runtime_assets_sha256"]):
+            raise ValueError("Device content differs from the selected native build profile")
+        identity = device_content_identity(device)
+        if (identity["version"] != release["runtime_content_version"] or
+                identity["sha"] != release["runtime_manifest_sha1"]):
+            raise ValueError("Device content identity differs from the selected native build profile")
+        return {
+            "content_mode": "pinned-native",
+            "content_version": identity["version"],
+            "content_assets_sha256": release["runtime_assets_sha256"],
+        }
     manifest = json.loads((PACKAGE / "data/competitive/manifest.json").read_text(encoding="utf-8"))
     pinned = {
         name.removeprefix("runtime-update/"): digest
@@ -147,6 +160,8 @@ def check_apk(apk):
     receipt = json.loads(apk.with_suffix(".build.json").read_text(encoding="utf-8"))
     if receipt["apk_sha256"] != sha256(apk) or receipt.get("resources") != "existing-device-update":
         raise ValueError("Build the APK with build_offline_engine.ps1 before installing")
+    if receipt.get("libg_sha256") != supported_engine()["libg_sha256"]:
+        raise ValueError("Build receipt does not match the selected deployment target")
     with zipfile.ZipFile(apk) as archive:
         if hashlib.sha256(archive.read("lib/arm64-v8a/libg.so")).hexdigest() != supported_engine()["libg_sha256"]:
             raise ValueError("Unsupported APK engine")

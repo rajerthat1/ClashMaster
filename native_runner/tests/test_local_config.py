@@ -4,11 +4,49 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
 from native_runner.local_config import load_env
 from native_runner.paths import PACKAGE_ROOT, REPOSITORY_ROOT
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell native-output decoding")
+def test_startup_reads_utf8_vm_name_from_a_legacy_code_page(tmp_path):
+    powershell = shutil.which("powershell")
+    if not powershell:
+        pytest.skip("Windows PowerShell is not installed")
+    package = tmp_path / "native_runner"
+    package.mkdir()
+    for name in ("local_config.ps1", "start_offline.ps1"):
+        shutil.copyfile(PACKAGE_ROOT / name, package / name)
+    vm_name = "MuMu\u5b89\u5353\u8bbe\u5907-1"
+    # Reach the serial check, then stop before ADB or any Android mutation.
+    info = {"index": "1", "name": vm_name, "is_process_started": True,
+            "player_state": "start_finished", "adb_host_ip": "127.0.0.1", "adb_port": 16417}
+    emitter = tmp_path / "emit_info.py"
+    emitter.write_text(
+        "import sys\nsys.stdout.buffer.write(" + repr(json.dumps(info, ensure_ascii=False).encode("utf-8")) + ")\n",
+        encoding="ascii",
+    )
+    manager = tmp_path / "manager.cmd"
+    manager.write_text(f'@echo off\n"{sys.executable}" "{emitter}"\n', encoding="utf-8")
+    env = dict(os.environ, CR_VM_INDEX="1", CR_VM_NAME=vm_name,
+               CR_ADB_SERIAL="127.0.0.1:16416", CR_MUMU_MANAGER=str(manager),
+               CR_ADB=sys.executable, CR_CONTROL_PORT="26789", CR_GUEST_CONTROL_PORT="26789")
+    command = (
+        "[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(936); & '"
+        + str(package / "start_offline.ps1").replace("'", "''") + "'"
+    )
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command], env=env,
+        capture_output=True, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    assert result.returncode != 0
+    assert ("ADB serial 127.0.0.1:16416 does not match isolated worker " + vm_name) in result.stderr.decode(
+        "utf-8", errors="replace"
+    )
 
 
 def test_env_values_are_literal_and_process_environment_wins(tmp_path, monkeypatch):
@@ -63,7 +101,7 @@ def test_powershell_reader_preserves_literal_paths_and_override(tmp_path):
         "@((Get-LocalSetting FIRSTLIGHT_TEST_PATH), "
         "(Get-LocalSetting FIRSTLIGHT_TEST_OVERRIDE), $value) | ConvertTo-Json -Compress"
     )
-    result = subprocess.run([powershell, "-NoProfile", "-Command", command],
+    result = subprocess.run([powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
                             env=env, capture_output=True, text=True, check=True, timeout=15)
     assert json.loads(result.stdout) == ["folder with spaces/$HOME/$(not-a-command)=value", "process", "caller-value"]
 
@@ -95,6 +133,6 @@ def test_interface_launcher_passes_no_spurious_empty_argument():
         f". '{launcher}'"
     )
     env = dict(os.environ, CR_PYTHONW="test-interpreter")
-    result = subprocess.run([powershell, "-NoProfile", "-Command", command],
+    result = subprocess.run([powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
                             env=env, capture_output=True, text=True, check=True, timeout=15)
     assert json.loads(result.stdout) == '"-X" "utf8" "-m" "native_runner.user_interface"'

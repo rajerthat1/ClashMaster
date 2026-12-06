@@ -14,4 +14,6 @@ $pythonw = Get-LocalSetting "CR_PYTHONW"
 $arguments = @("-X", "utf8", "-m", "native_runner.user_interface")
 if ($InterfaceArguments) { $arguments += $InterfaceArguments }
 $quoted = $arguments | ForEach-Object { '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' }
-Start-Process -FilePath $pythonw -ArgumentList ($quoted -join ' ') -WorkingDirectory $repository -WindowStyle Hidden
+# pythonw has no console; the interactive Tk window and its preflight dialog
+# must remain visible instead of inheriting the SW_HIDE startup flag.
+Start-Process -FilePath $pythonw -ArgumentList ($quoted -join ' ') -WorkingDirectory $repository -WindowStyle Normal

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -17,7 +18,30 @@ def sha256(path):
 
 
 def supported_engine():
-    return json.loads((PACKAGE / "supported_engine.json").read_text(encoding="utf-8"))
+    release = json.loads((PACKAGE / "supported_engine.json").read_text(encoding="utf-8"))
+    target = os.environ.get("CR_TARGET_BUILD") or release["apk_version"]
+    if target == release["apk_version"]:
+        return release
+    if target != "16.635.1":
+        raise ValueError(f"Unsupported deployment target: {target}")
+    build = json.loads((PACKAGE.parent / "docs/native" / target / "build.json").read_text(encoding="utf-8"))
+    profile = json.loads((PACKAGE / "versions" / f"native-{target}.json").read_text(encoding="utf-8"))
+    if any(build[key] != profile[key] for key in ("package", "abi", "libg_sha256", "libg_build_id")):
+        raise ValueError("Target build and native runtime profile disagree")
+    return {
+        **release,
+        "package": build["package"],
+        "abi": build["abi"],
+        "apk_version": target,
+        "apk_version_code": build["apk_version_code"],
+        "apk_sha256": build["apk_sha256"],
+        "libg_sha256": build["libg_sha256"],
+        "resource_directory": build["apk"].removesuffix(".apk"),
+        "runtime_content_version": profile["content_version"],
+        "runtime_fingerprint_sha256": profile["content_fingerprint_sha256"],
+        "runtime_assets_sha256": profile["content_assets_sha256"],
+        "runtime_manifest_sha1": profile["content_manifest_sha1"],
+    }
 
 
 def apk_matches_libg(apk, libg_sha256):

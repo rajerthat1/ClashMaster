@@ -189,6 +189,8 @@ inline constexpr std::size_t kCharacterAbilityConfiguredCooldownOffset = 0x00b8;
 inline constexpr std::size_t kCharacterAbilityMaxChargesOffset = 0x00b0;  // was 0x00ac
 
 // Layout fields confirmed by the 16.635.1 disassembly.
+inline constexpr std::size_t kReplayBattleControllerActiveState = 0x9;  // was 0x8
+inline constexpr std::size_t kReplayManagerControllerOffset = 0x28;  // was 0x20
 inline constexpr std::size_t kReplayBattleControllerStateOffset = 0x30;  // was 0x30
 inline constexpr std::size_t kReplayBattleControllerAccumulatorOffset = 0x44;  // was 0x44
 inline constexpr std::size_t kReplayBattleControllerSpeedOffset = 0x74;  // was 0x74

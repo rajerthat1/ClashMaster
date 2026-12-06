@@ -101,6 +101,32 @@ def test_every_emitted_prologue_matches_the_reference_binary() -> None:
         )
 
 
+def test_replay_controller_slot_matches_both_native_setter_loads() -> None:
+    if not REFERENCE.is_file():
+        pytest.skip("16.635.1 reference libg.so is not present")
+    match = re.search(r"kReplayManagerControllerOffset = (0x[0-9a-fA-F]+);", read_header())
+    assert match, "the replay controller slot must be build-pinned"
+    slot = int(match.group(1), 16)
+    binary = REFERENCE.read_bytes()
+    for address in (0xDA1FF8, 0xDA2014):
+        instruction = struct.unpack("<I", mapped_bytes(binary, address, 4))[0]
+        assert instruction & 0xFFC00000 == 0xF9400000  # LDR Xt, [Xn, #imm12*8]
+        assert instruction & 31 == 0  # x0 = controller
+        assert (instruction >> 5) & 31 == 19  # x19 = replay manager
+        assert ((instruction >> 10) & 0xFFF) * 8 == slot
+
+
+def test_native_running_state_matches_lifecycle_transition() -> None:
+    if not REFERENCE.is_file():
+        pytest.skip("16.635.1 reference libg.so is not present")
+    match = re.search(r"kReplayBattleControllerActiveState = (0x[0-9a-fA-F]+);", read_header())
+    assert match, "the running state must be build-pinned"
+    instruction = struct.unpack("<I", mapped_bytes(REFERENCE.read_bytes(), 0xD9A624, 4))[0]
+    assert instruction & 0xFF800000 == 0x52800000  # MOVZ Wd, #imm16
+    assert instruction & 31 == 1  # w1 is the requested state
+    assert (instruction >> 5) & 0xFFFF == int(match.group(1), 16)
+
+
 def test_unresolved_anchors_are_explicit_and_never_have_prologues() -> None:
     header = read_header()
     match = _UNRESOLVED.search(header)

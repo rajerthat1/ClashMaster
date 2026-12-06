@@ -4,6 +4,18 @@
   "note": "Field offsets confirmed against the 16.635.1 disassembly. Each entry names the old probe constant, the new offset, and the instruction that proves it.",
   "fields": [
     {
+      "name": "kReplayBattleControllerActiveState",
+      "old": "0x8",
+      "new": "0x9",
+      "evidence": "ARM64 lifecycle 0xd9a620..0xd9a624 transitions the scene to state 9; observed sequence 5->6->7->9 then clock callbacks advance the live GameStateManager. State 8 is an intermediate lifecycle branch, not the running scene."
+    },
+    {
+      "name": "kReplayManagerControllerOffset",
+      "old": "0x20",
+      "new": "0x28",
+      "evidence": "ARM64 replay JSON setter 0xda1ff8/0xda2014 loads [x19,#0x28], then 0xda201c..0xda2024 dispatches the controller vtable slot +0x88. Clearing the old +0x20 slot leaves the login/error controller in +0x28 and crashes at 0xda2024."
+    },
+    {
       "name": "kReplayBattleControllerStateOffset",
       "old": "0x30",
       "new": "0x30",

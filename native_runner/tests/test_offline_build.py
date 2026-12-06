@@ -10,6 +10,20 @@ from native_runner.offline_build import patch, prepare, relative_file, verify, s
 from native_runner.match_factory import MatchConfig
 
 
+def test_deployment_target_selects_engine_and_content_together(monkeypatch):
+    from native_runner.offline_build import supported_engine
+    monkeypatch.setenv("CR_TARGET_BUILD", "")
+    assert supported_engine()["apk_version"] == "15.535.13"
+    monkeypatch.setenv("CR_TARGET_BUILD", "16.635.1")
+    release = supported_engine()
+    assert release["apk_version_code"] == 160635001
+    assert release["runtime_content_version"] == "16.635.93"
+    assert release["libg_sha256"] == "0b580222e5a3502cf153bb5e6297ec32d2b154b605b777c74873dd75722e4eaa"
+    monkeypatch.setenv("CR_TARGET_BUILD", "unknown")
+    with pytest.raises(ValueError, match="Unsupported deployment target"):
+        supported_engine()
+
+
 def test_pristine_bootstrap_skips_online_gate_and_keeps_render_init(tmp_path):
     game = tmp_path / "smali/com/supercell/clashroyale/GameApp.smali"
     titan = tmp_path / "smali/com/supercell/titan/GameApp.smali"

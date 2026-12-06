@@ -119,6 +119,21 @@ def test_restore_rejects_arbitrary_device_path():
         install.restore(Device([]), "/data/user/0")
 
 
+def test_build_receipt_from_another_target_is_rejected_before_apk_inspection(monkeypatch, tmp_path):
+    monkeypatch.setenv("CR_TARGET_BUILD", "15.535.13")
+    other_engine = install.supported_engine()["libg_sha256"]
+    monkeypatch.setenv("CR_TARGET_BUILD", "16.635.1")
+    apk = tmp_path / "candidate.apk"
+    apk.write_bytes(b"not-yet-inspected")
+    apk.with_suffix(".build.json").write_text(json.dumps({
+        "apk_sha256": install.sha256(apk),
+        "resources": "existing-device-update",
+        "libg_sha256": other_engine,
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="selected deployment target"):
+        install.check_apk(apk)
+
+
 def test_check_original_game_reads_apk_and_resources_without_replacing_app(monkeypatch, tmp_path):
     release = install.supported_engine()
     apk = tmp_path / "original.apk"
@@ -223,6 +238,24 @@ def test_content_from_an_unknown_client_is_rejected():
     device = FingerprintDevice({"version": "16.635.1", "sha": "d" * 40})
     with pytest.raises(ValueError, match="neither the pinned"):
         install.validate_resources(device, {"fingerprint.json": "e" * 64}, {"version": "15.535.3", "sha": "d" * 40})
+
+
+def test_native_16_content_uses_its_own_pins(monkeypatch):
+    monkeypatch.setenv("CR_TARGET_BUILD", "16.635.1")
+    release = install.supported_engine()
+    hashes = {"fingerprint.json": release["runtime_fingerprint_sha256"],
+              "assets.scdb": release["runtime_assets_sha256"]}
+    identity = {"version": release["runtime_content_version"], "sha": release["runtime_manifest_sha1"]}
+    result = install.validate_resources(FingerprintDevice(identity), hashes)
+    assert result["content_mode"] == "pinned-native"
+    assert result["content_version"] == "16.635.93"
+    for name in hashes:
+        with pytest.raises(ValueError, match="differs from the selected"):
+            install.validate_resources(FingerprintDevice(identity), {**hashes, name: "0" * 64})
+    with pytest.raises(ValueError, match="identity differs"):
+        install.validate_resources(FingerprintDevice({**identity, "version": "15.535.86"}), hashes)
+    with pytest.raises(ValueError, match="identity differs"):
+        install.validate_resources(FingerprintDevice({**identity, "sha": "0" * 40}), hashes)
 
 
 def test_seed_base_assets_copies_the_apk_pack_with_the_app_uid(tmp_path):

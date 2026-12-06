@@ -8,6 +8,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "native_runner/local_config.ps1")
+if (-not $PSBoundParameters.ContainsKey("TargetBuild")) { $TargetBuild = Get-LocalSetting "CR_TARGET_BUILD" "15.535.13" }
+if ($TargetBuild -notin @("15.535.13", "16.635.1")) { throw "Unsupported target build: $TargetBuild" }
+$env:CR_TARGET_BUILD = $TargetBuild
 if (-not $InputApk) { $InputApk = Get-LocalSetting "CR_INPUT_APK" }
 if (-not $OutputApk) { $OutputApk = Get-LocalSetting "CR_OUTPUT_APK" (Join-Path $PSScriptRoot "build/cr-ai-offline.apk") }
 if (-not $EngineCount) { $EngineCount = Get-LocalSetting "CR_BUILD_ENGINE_COUNT" "1" }

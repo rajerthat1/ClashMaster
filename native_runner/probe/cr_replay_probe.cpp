@@ -343,6 +343,13 @@ constexpr std::uintptr_t kPeriodicAttackModifierActionDataVtableOffset = 0x0188e
 constexpr std::uintptr_t kPeriodicAttackModifierRuntimeVtableOffset = 0x0189f3d8;
 #endif
 constexpr const char *kRichTelemetrySchema = "native-rich-telemetry.v3";
+#if defined(CR_PROBE_TARGET_16_635_1) && defined(__aarch64__)
+constexpr std::size_t kReplayManagerControllerOffset = probe_target::kReplayManagerControllerOffset;
+constexpr std::int32_t kReplayBattleControllerActiveState = probe_target::kReplayBattleControllerActiveState;
+#else
+constexpr std::size_t kReplayManagerControllerOffset = 0x20;
+constexpr std::int32_t kReplayBattleControllerActiveState = 8;
+#endif
 // Raw objectIndex/secondaryIndex remain authoritative engine fields, but they
 // are not a globally unique identity: projectiles can copy their source
 // character tuple and engine-owned objects expose -1/-1. Reserve a distinct
@@ -1832,17 +1839,20 @@ void process_native_render_request_on_frame_thread() {
              static_cast<unsigned long long>(sequence), replay_manager, json_size,
              static_cast<long>(syscall(__NR_gettid)));
         void *prior_controller = nullptr;
-        std::memcpy(&prior_controller, static_cast<std::uint8_t *>(replay_manager) + 0x20, sizeof(prior_controller));
+        std::memcpy(&prior_controller, static_cast<std::uint8_t *>(replay_manager) + kReplayManagerControllerOffset,
+                    sizeof(prior_controller));
         void *const known_native_controller = g_native_render_controller.load(std::memory_order_acquire);
         if (prior_controller != nullptr && prior_controller != known_native_controller) {
           // At the offline login/error screen this slot can contain
           // a non-replay state object. The stock setter assumes any
-          // non-null value is a ReplayBattleController and reads its
-          // manager at +0x90. Start the replay subsystem from its
+          // non-null value implements the replay-controller manager getter.
+          // The ARM64 16.635 setter reads this slot at +0x28, not +0x20.
+          // Start the replay subsystem from its
           // normal idle/null state so it creates the real controller
           // instead of dereferencing that unrelated screen object.
           void *empty = nullptr;
-          std::memcpy(static_cast<std::uint8_t *>(replay_manager) + 0x20, &empty, sizeof(empty));
+          std::memcpy(static_cast<std::uint8_t *>(replay_manager) + kReplayManagerControllerOffset,
+                      &empty, sizeof(empty));
           LOGI("cleared incompatible offline replay slot: replayManager=%p prior=%p", replay_manager, prior_controller);
         }
         g_native_render_submitted_sequence.store(sequence, std::memory_order_release);
@@ -8262,7 +8272,7 @@ void replay_battle_controller_lifecycle_hook(void *controller) {
   if (state != prior_state) {
     LOGI("native ReplayBattleController lifecycle controller=%p state=%d prior=%d", controller, state, prior_state);
   }
-  if (state != 8) {
+  if (state != kReplayBattleControllerActiveState) {
     return;
   }
 
@@ -8488,7 +8498,7 @@ void game_state_load_hook(void *manager, void *battle, void *command_array, void
     g_native_controller_last_state.store(-1, std::memory_order_release);
     // loadReplay returns during lifecycle state 3. Do not advertise the
     // native scene as ready until the controller lifecycle hook observes
-    // the stock active state 8.
+    // the build-pinned stock active state (8 on 15.535, 9 on ARM64 16.635).
     g_native_render_loaded_sequence.store(0, std::memory_order_release);
     pthread_cond_broadcast(&g_control_cond);
     pthread_mutex_unlock(&g_control_mutex);

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 from native_runner.attestation import verify_runner_attestation
 from native_runner.contracts import ContractError, RunnerAttestationV1, content_hash
@@ -58,6 +59,26 @@ def _attestation_from_profile(profile) -> RunnerAttestationV1:
 
 
 class NativeBuildPinTests(unittest.TestCase):
+    def test_local_profile_override_retains_version_and_abi_checks(self) -> None:
+        profile = json.loads(native_build_release_path(CLIENT).read_text(encoding="utf-8"))
+        profile["probe_sha256"] = "a" * 64
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "local-build.json"
+            path.write_text(json.dumps(profile), encoding="utf-8")
+            with mock.patch.dict("os.environ", {"CR_NATIVE_BUILD_PROFILE": str(path)}):
+                self.assertEqual(load_native_build_profile(CLIENT)["probe_sha256"], "a" * 64)
+                self.assertNotEqual(
+                    load_native_build_profile(CLIENT, release_path=native_build_release_path(CLIENT))["probe_sha256"],
+                    "a" * 64,
+                )
+                with self.assertRaises(ContractError):
+                    load_native_build_profile("99.999.1")
+                with self.assertRaises(ContractError):
+                    load_native_build_profile(CLIENT, abi="x86_64")
+                path.unlink()
+                with self.assertRaisesRegex(ContractError, "configured native build pin does not exist"):
+                    load_native_build_profile(CLIENT)
+
     def test_unknown_client_has_no_profile(self) -> None:
         self.assertIsNone(load_native_build_profile("99.999.1"))
 

@@ -496,14 +496,18 @@ def load_native_build_profile(
     """
 
     selected_abi = _selected_native_build_abi(abi)
+    configured_profile = setting("CR_NATIVE_BUILD_PROFILE")
     path = (
         Path(release_path)
         if release_path is not None
+        else Path(configured_profile) if configured_profile
         else native_build_release_path(client_version, selected_abi)
     )
     if not path.is_absolute():
         path = WORKSPACE_ROOT / path
     if not path.is_file():
+        if release_path is None and configured_profile:
+            raise ContractError(f"configured native build pin does not exist: {path}")
         return None
     value = json.loads(path.read_text(encoding="utf-8"))
     if value.get("version") != _NATIVE_BUILD_SCHEMA:

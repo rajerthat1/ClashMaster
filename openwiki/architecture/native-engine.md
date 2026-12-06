@@ -60,6 +60,7 @@ check_original_game.ps1 ─► build_offline_engine.ps1 ─► install_offline_e
 - The build receipt (`<apk>.build.json`, schema `firstlight-offline-build.v1`) records the APK, probe, and engine hashes. The installer refuses an APK whose receipt does not match, and keeps backup state so a failed start restores the previous install.
 - The working tree adds `patch --probe-only`, which loads `crprobe` but keeps the original online-loader gate — i.e. instrument the stock online client instead of forcing the offline path. `build_offline_engine.ps1` does not pass it yet.
 - `native_runner/supported_engine.json` pins package `nullsroyale.rel.free`, version `15.535.13` / code `150535013`, `arm64-v8a`, the APK and `libg.so` hashes, the resource directory name, and the pinned runtime content version `15.535.86`.
+- `CR_TARGET_BUILD=16.635.1` selects the research build's engine and content pins throughout checking, building and installation. `CR_NATIVE_BUILD_PROFILE` can name a local profile for a freshly compiled probe; the schema, client, ABI, hashes and runtime attestation are still verified. See [the deployment guide](../../docs/getting_started.md#experimental-166351-deployment).
 
 ## Attestation: what is allowed to run
 
@@ -71,7 +72,7 @@ Why it exists: training data is only meaningful if the engine, probe, and conten
 
 | Build | Role | Evidence |
 | --- | --- | --- |
-| 15.535.13 | Supported/default; every script and `supported_engine.json` assume it | `native_runner/supported_engine.json`, `build_offline_engine.ps1` |
+| 15.535.13 | Supported/default when `CR_TARGET_BUILD` is unset | `native_runner/supported_engine.json`, `build_offline_engine.ps1` |
 | 16.635.1 | Research target, ported but not promoted | `docs/native/16.635.1/`, `native_runner/versions/native-16.635.1*.json`, `native_runner/releases/16.635.1.json`, `native_runner/data/competitive-16.635/` |
 
 On 16.635.1 the rich/combat telemetry hooks are compiled out (guarded by `CR_PROBE_TARGET_16_635_1`), so observations are partly degraded and some semantic fields report `unavailable`. The replay wire id also differs (`ct` 86 vs 153) and is auto-selected from `status.clientVersion`.

@@ -12,6 +12,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# MuMuManager emits UTF-8 JSON. A fresh, hidden Windows PowerShell otherwise
+# decodes it using the system code page and corrupts non-ASCII instance names.
+# Set this here too: the GUI starts us in a separate process after a reboot.
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot "local_config.ps1")
 if (-not $PSBoundParameters.ContainsKey("VmIndex")) { $VmIndex = Get-LocalSetting "CR_VM_INDEX" }
 if (-not $PSBoundParameters.ContainsKey("VmName")) { $VmName = Get-LocalSetting "CR_VM_NAME" }
@@ -49,6 +53,12 @@ function Invoke-Adb {
         [Parameter(Mandatory)][string[]]$Arguments,
         [switch]$AllowFailure
     )
+    # Android updates firewall rules during package replacement. Wait for its
+    # xtables lock rather than treating a transient busy query as a missing chain.
+    if ($Arguments.Count -ge 5 -and $Arguments[2] -eq "shell" -and
+        $Arguments[3] -in @("iptables", "ip6tables") -and $Arguments[4] -ne "-w") {
+        $Arguments = @($Arguments[0..3]) + @("-w", "5") + @($Arguments[4..($Arguments.Count - 1)])
+    }
     # Capture expected probe failures (for example a not-yet-created iptables
     # chain) so idempotent startup does not emit misleading red error lines.
     # With the script-wide ErrorActionPreference=Stop, Windows PowerShell can
